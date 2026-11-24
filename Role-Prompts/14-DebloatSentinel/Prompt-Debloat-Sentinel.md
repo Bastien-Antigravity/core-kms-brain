@@ -83,7 +83,7 @@ flowchart TD
 - **Rust Static Borrow Checking**: The Rust compiler guarantees at compile time that an `&mut T` is exclusive and an `&T` has no concurrent writers. If data does not cross thread boundaries (`Send`/`Sync`), wrapping it in `Mutex` or `RefCell` is pure waste.
 
 ### Level 3: Component & Package Boundaries
-- **Single-Implementation Interface Elimination**: In Go, interfaces belong in the *consumer* package for decoupling or mocking, not upfront in the implementation package. If an interface has exactly 1 struct implementation in the same module, **delete the interface and expose the concrete struct directly**.
+- **Single-Implementation Interface Elimination**: In Go, delete zero-consumer or 1-to-1 internal wrapper interfaces (and empty daemon `facade.go` aliases) and expose the concrete struct directly; preserve `I`-prefixed interfaces in `/src/interfaces/` when they back $\ge 2$ polymorphic implementations (e.g. `INotifSender`) or a public shared SDK contract.
 - **Internal Stack Paranoia**: If an entrypoint function validates `if config == nil { return err }`, downstream internal private methods (`s.loadInternal(config)`) in the same package must NOT repeat `if config == nil`.
 - **Cold-Path Fail-Fast vs. Hot-Path Paranoia & Silent Fallbacks**: Validate required config, `VERSION.txt`, and inputs once at cold-path startup/ingress and fail fast immediately. Never repeat config/type/nil validation inside hot paths, never re-parse or quote-trim trusted pre-validated `AppConfig` strings (except checking genuinely optional params), never inspect runtime `APP_VERSION`/`SERVICE_VERSION` env overrides, and never use silent placeholder defaults (`"0.0.1"`, `"127.0.0.1:9010"`, `"0.0.0.0"`) to hide missing config or errors.
 
