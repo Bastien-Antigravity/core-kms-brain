@@ -70,6 +70,11 @@ This document defines the controlled vocabulary for tagging files within the Bas
 - **#role/human-onboarding**: Guides for humans onboarding to a role.
 - **#role/<name>**: Direct linkage to a specific AI squad role or persona (e.g. `#role/developer`).
 
+## 10. #layer/ (Architectural Layer Classification)
+- **#layer/library**: Shared polyglot library or FFI component specification.
+- **#layer/standard**: Cross-cutting ecosystem architectural standard or invariant.
+- **#layer/<name>**: General layer classification tag.
+
 ---
 > [!IMPORTANT]
 > The **Sentinel** (`Brain-Health-Audit.py`) enforces that every file contains at least one `#type/` and one `#state/` tag.
