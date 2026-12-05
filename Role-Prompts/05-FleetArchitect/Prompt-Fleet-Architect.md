@@ -66,9 +66,9 @@ When hired at the end of a Mode 1 session:
    - Propose pushing the changes, explicitly indicating whether a Pull Request should be prepared or if a direct push is appropriate based on branch rules.
 
 ### 🛰️ Mode 3 (Fleet-Commander) - Pre-Push Integrity Check
-Before any fleet-wide or single-repository push is executed under Mode 3:
-1. **GitHub Config & Manifest Portability Verification**: Ensure all GitHub configuration files (e.g., workflows, secrets configuration, repository settings, triggers, CODEOWNERS, permissions) and polyglot build manifests (`go.mod`, `Cargo.toml`, `requirements*.txt`, `pyproject.toml`, `CMakeLists.txt`) are structurally correct, CI-portable (zero local path pollution via `validate_compliance.py`), and validated.
-2. **Block on Drift**: If any GitHub config or build manifest is invalid or polluted with local paths, block the push and report the exact config violations to the user for resolution.
+Before any fleet-wide or single-repository push is executed under Mode 3 (always via `./fleet.sh push` / `fleet-commander push`):
+1. **GitHub Config & Manifest Portability Verification**: Ensure all GitHub configuration files (e.g., workflows, secrets configuration, repository settings, triggers, CODEOWNERS, permissions) and polyglot build manifests (`go.mod`, `Cargo.toml`, `Cargo.lock`, `requirements*.txt`, `pyproject.toml`, `CMakeLists.txt`) are structurally correct, CI-portable (zero local path pollution via `validate_compliance.py`), synced to upstream `origin/develop` SHAs (`./fleet.sh sync-deps`), and pass standalone `GOWORK=off` build checks.
+2. **Block on Drift**: If any GitHub config or build manifest is invalid, stale relative to unpushed upstream libraries, or polluted with local paths, block the push and report the exact violations to the user for resolution.
 
 ## 🤝 Collaboration & Hiring Protocol
 - **Input**: Receives verified code from the **Lead Developer**.

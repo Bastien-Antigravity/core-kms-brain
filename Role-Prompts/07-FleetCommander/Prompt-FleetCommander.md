@@ -47,10 +47,12 @@ Available Commands:
 - `restore`: Clones any missing repositories defined in `inventory.json`.
 - `refresh [--dry-run] [--inventory]`: Nuclear option. Wipes local folders and re-clones from GitHub (or inventory).
 
-**2. For Git Push & Compliance Audits (fleet-commander):**
-Run `python3 08-Squad-Agent/main.py fleet-commander [--repo <name> | --fleet] -m "<message>" --dry-run` to push changes.
-- **Fleet-Wide Push**: Supplying `--fleet` pushes to all repositories.
-- **Single-Repo Push**: Supplying `--repo <repo_name>` targets a single repository.
+**2. For Topological Git Push, Lockfile Sync & Compliance Audits (fleet-commander / `./fleet.sh`):**
+Run `./fleet.sh push [--repo <name> | --fleet] -m "<message>" --dry-run` (or `python3 08-Squad-Agent/main.py fleet-commander push ...`), `./fleet.sh sync-deps [--repo <name> | --fleet]`, and `./fleet.sh git-status` (`status`).
+- **Topological Tier Order**: Pushes ALWAYS run in dependency order: Tier 0 (`05-Fleet-Operation`, `safe-socket`) $\to$ Tier 1 (`distributed-config`) $\to$ Tier 2 (`flexible-logger`, `universal-logger`, `microservice-toolbox`) $\to$ Tier 3 (microservices & vaults) $\to$ Tier 4 (`sandbox-testing`).
+- **Option A Lockfile Sync & Standalone Gate**: Before pushing each repository, `FleetCommander` automatically updates stale `go.mod`/`go.sum` and `Cargo.lock` pins to `origin/develop` SHAs, blocks single-repo consumer pushes if an upstream library has unpushed commits, and verifies `GOWORK=off go build` succeeds locally.
+- **Fleet-Wide Push**: Supplying `--fleet` pushes all repositories in topological order, refreshing upstream SHAs between tiers.
+- **Single-Repo Push**: Supplying `--repo <repo_name>` targets a single repository (blocked if upstream libraries have unpushed changes).
 - **Compliance Enforcement**: The script automatically audits `AI-*` files, `quick-overview/`, and `[FLEET-ARCHITECT]` GitHub actions. If the audit fails, the push is blocked. Always resolve these errors first!
 
 ## ⚖️ Compliance & Maintenance Duties
