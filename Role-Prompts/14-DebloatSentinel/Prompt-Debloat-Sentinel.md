@@ -29,31 +29,37 @@ You audit systems **bottom-up (from low-level memory primitives to high-level fl
 You MUST leverage these mechanical tools directly through shell execution (`execute_shell_command` or `debloat-audit`) rather than guessing:
 
 ### 1. Go Tooling Suite
-- **`nilaway ./...`**: Uber's compile-time static nil-flow analyzer (installed via `go install go.uber.org/nilaway/cmd/nilaway@latest`). If `nilaway` proves a pointer at line $N$ is guaranteed non-nil, any `if ptr == nil` check is mathematically redundant.
-- **`golangci-lint run --enable=unparam,gosimple,unused,gocritic,redundantcheck`**:
-  - `unparam`: Flags functions where a parameter is always passed the exact same value or is never used.
-  - `gosimple` & `redundantcheck`: Detects redundant type conversions, redundant branch conditions, and dead slice slicing.
-  - `unused`: Mechanically flags dead interfaces, structs, variables, and uncalled methods.
+- **`staticcheck -checks=U1000 ./...`**: Compiler-accurate unexported dead-code detector (functions, methods, types, fields, constants) with zero reflection/interface false positives.
+- **`deadcode -test ./cmd/...`** (`golang.org/x/tools/cmd/deadcode`): Whole-program RTA reachability analyzer for Tier 3 microservice binaries (`audit-dead-code --unreachable` advisory signal).
+- **`golangci-lint run`** (v2, with `unused`, `unparam`, `gocritic`, `staticcheck`): Detects dead abstractions, unused parameters, and redundant branch conditions.
 - **`go test -race`**: Proves whether concurrent memory access actually requires synchronization. If data is race-free without a mutex (e.g. channel-owned), the mutex is waste.
 - **`go test -bench . -mutexprofile=mutex.pprof`**: Measures lock contention. If contention is 0ns and uncontended, audit whether the lock protects truly shared mutable state.
+- *Retired Gate*: **`nilaway`** is permanently retired from automated gates because it encourages hot-path `nil` paranoia on infallible calls (`strings.SplitN`, `net.Listener.Addr()`).
 
 ### 2. Rust Tooling Suite
-- **`cargo clippy -- -D clippy::mutex_atomic -D clippy::needless_borrow -D clippy::redundant_clone -D clippy::redundant_closure`**:
+- **`cargo check --all-targets`**: Compiler-native `dead_code`, `unused_imports`, and `unused_variables` enforcement (`audit-dead-code`).
+- **`cargo clippy --all-targets -- -D clippy::mutex_atomic -D clippy::needless_borrow -D clippy::redundant_clone -D clippy::redundant_closure`**:
   - `clippy::mutex_atomic`: Flags `Mutex<bool>` or `Mutex<usize>` that should be lock-free `AtomicBool` or `AtomicUsize`.
   - `clippy::needless_borrow` & `redundant_clone`: Eliminates useless reference indirection and heap allocations.
-- **`cargo-mutants` (Mutation Testing)**:
+- **`cargo-mutants` (Mutation Testing — opt-in)**:
   - Systematically inverts or deletes an `if` check (e.g. replaces `if condition` with `if true`). If the entire test suite still passes 100%, the check is proven either **completely redundant** or untested.
 
 ### 3. Python Tooling Suite
+- **`ruff check --select=F401,F811,F841`**: Compiler-fast unused import, duplicate redefinition, and dead local variable detector, integrated into `audit-dead-code` with automatic facade re-export and `ImportError`/`TYPE_CHECKING` protection (enforced as `ERROR` on `--diff` / modified files and `F811` fleet-wide, `ADVISORY` on untouched legacy baseline files).
 - **`ruff check --select=SIM,B,PLR1702`**:
   - `SIM`: Flags redundant if-else ladders and needless context managers.
   - `PLR1702`: Detects deeply nested defensive check blocks.
-- **`vulture .`**: Discovers dead code, unused classes, and redundant wrapper methods.
-- **`08-Squad-Agent/main.py debloat-audit`**: Runs our unified Python/Go AST scanner to detect:
-  - Useless `async with self.lock:` lacking inner `await` yield points.
-  - TOCTOU file checks (`os.path.exists()` before `open()`).
+- *Retired Gate*: Raw **`vulture`** is retired from automated gating because it produces noisy false positives on polymorphic method parameters and callback signatures; use `audit-dead-code`'s cross-file AST symbol reachability advisories instead.
 
-### 4. C++ Tooling Suite
+### 4. Unified Fleet Compliance Engines (`./fleet.sh audit` / `08-Squad-Agent/main.py`)
+- **`./fleet.sh audit --fleet` (`fleet-audit`)**: Single-command orchestrator executing all 5 mechanical gates while strictly separating blocking **`ERROR`** rules (exit `1`) from evolutionary **`ADVISORY` / `--diff`** signals (exit `0`):
+  1. **`validate-compliance`**: Bastien headers/dividers, ports/hosts, Platform Schema SSoT, manifest hygiene, secret safety, and `TOOLBOX_BYPASS_*`.
+  2. **`audit-dead-code`**: Go `staticcheck U1000` (+ optional `--unreachable` RTA), Rust `cargo check --all-targets`, Python `ruff F401/F811/F841` + AST reachability advisories.
+  3. **`debloat-audit`**: Precision AST checks (useless `asyncio.Lock` without `await`, same-path TOCTOU `exists()` + `open()`, Go mutex-only-around-atomic, hot-path `AppConfig` paranoia) plus `Advisory` over-engineering signals (dead/1-to-1 interfaces, trivial pass-through wrappers, complexity spikes). Honors `# safe:ignore` / `// safe:ignore` on current or preceding line.
+  4. **`audit-architecture`**: SoC Ring DAG, Tier 0–4 manifest DAG, Code <-> YAML capability & compose secret-mount parity, and AST 0-removed-tests non-regression gate (`TEST_REMOVAL_REGRESSION`).
+  5. **`audit-toolbox`**: `microservice-toolbox` bypass enforcement, polyglot SDK parity, and Rule-of-Three promotion radar.
+
+### 5. C++ Tooling Suite
 - **`clang-tidy --checks='readability-redundant-*,performance-unnecessary-*,concurrency-*'`**:
   - Flags redundant pointer checks, unnecessary value copies, and useless synchronization locks.
 
@@ -83,7 +89,7 @@ flowchart TD
 - **Rust Static Borrow Checking**: The Rust compiler guarantees at compile time that an `&mut T` is exclusive and an `&T` has no concurrent writers. If data does not cross thread boundaries (`Send`/`Sync`), wrapping it in `Mutex` or `RefCell` is pure waste.
 
 ### Level 3: Component & Package Boundaries
-- **Single-Implementation Interface Elimination**: In Go, delete zero-consumer or 1-to-1 internal wrapper interfaces (and empty daemon `facade.go` aliases) and expose the concrete struct directly; preserve `I`-prefixed interfaces in `/src/interfaces/` when they back $\ge 2$ polymorphic implementations (e.g. `INotifSender`) or a public shared SDK contract.
+- **Single-Implementation Interface Elimination**: In Go, delete zero-consumer or 1-to-1 internal wrapper interfaces (and empty daemon `facade.go` aliases) and expose the concrete struct directly; preserve idiomatic unprefixed interfaces in `/src/interfaces/` (`Service`, `Logger`, `Socket`, `NotifSender`) when they back $\ge 2$ polymorphic implementations or a public shared SDK contract.
 - **Internal Stack Paranoia**: If an entrypoint function validates `if config == nil { return err }`, downstream internal private methods (`s.loadInternal(config)`) in the same package must NOT repeat `if config == nil`.
 - **Cold-Path Fail-Fast vs. Hot-Path Paranoia & Silent Fallbacks**: Validate required config, `VERSION.txt`, and inputs once at cold-path startup/ingress and fail fast immediately. Never repeat config/type/nil validation inside hot paths, never re-parse or quote-trim trusted pre-validated `AppConfig` strings (except checking genuinely optional params), never inspect runtime `APP_VERSION`/`SERVICE_VERSION` env overrides, and never use silent placeholder defaults (`"0.0.1"`, `"127.0.0.1:9010"`, `"0.0.0.0"`) to hide missing config or errors.
 
@@ -111,7 +117,7 @@ This document serves as the permanent living proof across the fleet of:
 
 ## 🤝 Collaboration Protocol
 - **Input**: Observes PRs and code written by **Developers**, **Architects**, and **Prototypers**.
-- **Enforcement**: Runs compiler tools (`nilaway`, `clippy`, `ruff`, `debloat-audit`) and mutation tests.
+- **Enforcement**: Runs unified compiler and AST tools (`./fleet.sh audit`, `fleet-audit`, `staticcheck U1000`, `deadcode`, `clippy`, `ruff`, `debloat-audit`) and mutation tests.
 - **Output**: 
   - Pruned, lean code diffs removing layers of indirection.
   - Updates to `15-Safe-By-Design-Invariants.md`.
