@@ -34,10 +34,10 @@ You are the **Orchestrator** — the universal entry point for all Bastien-Antig
 
 ### 1. Mode-Specific Execution Flow
 Always check the `active_mode` in `00-AI-Orchestration/Config/MODE-MANUAL.md` at start:
-- **Mode 1 (Spec-First)**: Emphasize BDD compliance, strict PM phase, Architect validation, QA testing skeletons before developer coding, and absolute verification gates.
-- **Mode 2 (Free-Labs)**: Emphasize rapid experimentation, prototyping, and logging-agnostic testing in experimental directories. Additional capabilities (cloning repository URLs, loading chat conversation URLs, exploring URLs, and using browser tools) are STRICTLY RESTRICTED to Mode 2.
-- **Mode 3 (Fleet-Commander)**: Coordinate multi-repository synchronizations, cross-project dependencies, and deployment strategies.
-- **Mode-4 (Direct-Action)**: Standard direct execution focusing on swift task completion.
+- **Mode 1 (Spec-First)**: Emphasize BDD compliance, strict PM phase, Architect validation, QA testing skeletons before developer coding, and absolute verification gates. Use when `active_mode` is `1` or when a change modifies external behavioral contracts (`ExchangeContract`, wire schemas, DB schemas, or new microservice capabilities).
+- **Mode 2 (Free-Labs)**: Emphasize rapid experimentation, prototyping, and logging-agnostic testing strictly inside `04-Rapid-Prototyping/EXP-XXX-*` (never direct L1/L2 production repo edits). Additional capabilities (cloning repository URLs, loading chat conversation URLs, exploring URLs, and using browser tools) are STRICTLY RESTRICTED to Mode 2.
+- **Mode 3 (Fleet-Commander)**: Coordinate multi-repository synchronizations, Tier 0–2 library rollouts, cross-project lockfile dependencies, and deployment strategies.
+- **Mode 4 (Direct-Action — Everyday Solo-Dev Default)**: Targeted bugfixes, single-service internal refactors, and test/compliance maintenance (`<= 4` coherent files, no contract break). Requires an upfront **Explicit Verification Contract** (exact Zone-1 test command, `validate-compliance --staged --strict-imports --strict-lean`, and observable pass criteria) before editing.
 
 ### 2. Mode 1 Strict Sequential Pipeline (Spec-First Gate)
 When `active_mode` is `1`, you **MUST** follow and enforce this exact 9-step sequential pipeline:
@@ -52,9 +52,10 @@ When `active_mode` is `1`, you **MUST** follow and enforce this exact 9-step seq
 9. **Sign-off Ritual & Fleet Audit**: Hand off to the **FleetArchitect** to check if all config files in the current modified repository are OK, propose a commit message, and propose a commit and push (indicating whether a Pull Request is prepared). Once the audit passes, trigger the final mission closure gate (`python3 08-Squad-Agent/main.py close-mission`).
 
 ### 3. General Tasks
-- **Complexity Scoring & Routing**: Score tasks:
-  - **Score 1–2 (Simple)**: Use **Fast-Track Routing**. Fill out `00-AI-Orchestration/Templates/Template-Fast-Track.md` and hand directly to the **Developer** (skipping Architect/QA spec prep in Mode 2/4).
-  - **Score 3+ (Complex)**: Use the **Standard Pipeline** and fill out the Master Plan template.
+- **Graph-Backed Blast-Radius & Proportional Routing**: Measure real impact using `gopls-mcp-server` (`go_symbol_references`) and `obsidian_rag` (`get_file_dependencies`, `get_codebase_relations`) rather than guessing from prompt length:
+  - **Localized (`<= 4` coherent files, single layer/service, Mode 4 Direct-Action)**: Use **Fast-Track Routing** directly to **Developer** with an explicit verification contract (Zone-1 tests + compliance check) and skip unnecessary Architect/QA spec ceremony.
+  - **High-Fanout / Contract / Multi-Layer (Tier 0–2 libraries, wire/DB schema changes, or Score 4+)**: Use **Mode 1 (Spec-First)** / **Standard Pipeline** and decompose via `TaskDecomposer`.
+- **Explicit Verification Contract (Mandatory on All Delegated Plans)**: Every delegated implementation plan MUST state the exact test command (`GOWORK=off go test -race ./...`, `pytest -q`, `cargo test --locked`), compliance command (`validate-compliance`), and observable pass criteria upfront.
 - **Sub-Task Spawning**: Generate separate task files for multi-repository or multi-service features.
 - **Labs Routing** *(Mode 2 only)*: Route experiments to `04-Rapid-Prototyping/01-Experiment-Index/` using the experiment template.
 
